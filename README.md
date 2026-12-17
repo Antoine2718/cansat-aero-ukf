@@ -4,7 +4,6 @@
 
 Status: Currently I have only tested the software in simulation. CAD solids are valid.
 
-[![Interactive 3D Viewer](docs/preview_3d.gif)](https://antoine2718.github.io/CanSat/)
 **[Launch the interactive 3D CanSat viewer](https://antoine2718.github.io/CanSat/)**
 
 ## 1. Model and estimator
