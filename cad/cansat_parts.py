@@ -1,4 +1,3 @@
-"""CanSat structure (mm). Envelope: diameter 80 x 200. Run: python cad/cansat_parts.py"""
 from pathlib import Path
 from build123d import *
 
