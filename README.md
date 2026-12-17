@@ -87,5 +87,3 @@ For 0.6 kg at 7 m/s with an assumed Cd of 1.5: diameter about 0.41 m. Weigh the 
 
 ## 8. Known limitations
 A reboot in mid-air re-zeroes the barometer at altitude. Landing detection relies on the barometer.
-## 8. Known limitations
-A reboot in mid-air re-zeroes the barometer at altitude. Landing detection relies on the barometer.

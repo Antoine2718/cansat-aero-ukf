@@ -1,0 +1,10 @@
+[Unit]
+Description=CanSat flight software
+[Service]
+WorkingDirectory=/home/pi/cansat
+ExecStartPre=/usr/sbin/rfkill block wifi bluetooth
+ExecStart=/home/pi/cansat/.venv/bin/python -m cansat.flight
+Restart=always
+RestartSec=2
+[Install]
+WantedBy=multi-user.target
