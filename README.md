@@ -7,7 +7,7 @@ Status: Currently I have only tested the software in simulation. CAD solids are 
 **[Launch the interactive 3D CanSat viewer](https://antoine2718.github.io/CanSat/)**
 
 ## 1. Model and estimator
-`dv/dt = g - k |v - w| (v - w)`, with `k = rho Cd S / (2 m)`
+`dv/dt = g - k |v - w| (v - w)`, with `k = \rho Cd S / (2 m)`
 
 An Unscented Kalman Filter estimates position, velocity, horizontal wind `w` and `ln k` (which keeps `k` positive).
 The accelerometer is used through its norm, `|f| = k |v - w|^2`, so no attitude estimate is required.
