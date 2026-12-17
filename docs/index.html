@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CanSat 3D CAD Viewer — build123d</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+      background: #0b0f17;
+      color: #e2e8f0;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      background: radial-gradient(circle at 50% 42%, #182234 0%, #0b0f17 75%);
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* Custom sleek range sliders */
+    input[type="range"].cad-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: #1e293b;
+      outline: none;
+    }
+    input[type="range"].cad-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      cursor: pointer;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"].cad-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+    input[type="range"].cad-slider::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      cursor: pointer;
+    }
+
+    /* Subtle scrollbar for panel on small screens */
+    .panel-scroll::-webkit-scrollbar { width: 5px; }
+    .panel-scroll::-webkit-scrollbar-track { background: transparent; }
+    .panel-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <div id="canvas-container">
+    <!-- Three.js canvas injected here -->
+
+    <!-- Top-left CAD title badge -->
+    <div class="pointer-events-none fixed top-4 left-4 z-10 flex flex-col gap-1">
+      <div class="flex items-center gap-2 rounded-xl border border-slate-700/60 bg-slate-900/75 px-3.5 py-2 backdrop-blur-md shadow-lg">
+        <span class="h-2.5 w-2.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]"></span>
+        <h1 class="text-sm font-semibold tracking-tight text-slate-100">CanSat Structure — 3D Preview</h1>
+        <span class="mono ml-1 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-sky-300 border border-slate-700">Ø76 × 196 mm</span>
+      </div>
+      <div class="hidden sm:flex items-center gap-2 px-1 text-[11px] text-slate-400">
+        <span>Left click: orbit</span>
+        <span>•</span>
+        <span>Scroll: zoom</span>
+        <span>•</span>
+        <span>Right click: pan</span>
+      </div>
+    </div>
+
+    <!-- Bottom-left small legend / coordinates -->
+    <div class="pointer-events-none fixed bottom-4 left-4 z-10 hidden md:flex items-center gap-3 rounded-lg border border-slate-800/80 bg-slate-900/70 px-3 py-1.5 text-[11px] text-slate-400 backdrop-blur-md">
+      <span class="mono text-red-400">X</span>
+      <span class="mono text-emerald-400">Y (up)</span>
+      <span class="mono text-sky-400">Z (front/hatch)</span>
+      <span class="text-slate-600">|</span>
+      <span class="mono">build123d Z-up → Three.js Y-up</span>
+    </div>
+
+    <!-- Right-hand toggle button for mobile -->
+    <button id="toggle-panel-btn" class="fixed top-4 right-4 z-30 flex items-center gap-1.5 rounded-xl border border-slate-700/70 bg-slate-900/85 px-3 py-2 text-xs font-medium text-slate-100 backdrop-blur-md shadow-lg md:hidden">
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+      </svg>
+      Controls
+    </button>
+
+    <!-- Right-hand compact control panel -->
+    <aside id="control-panel" class="panel-scroll fixed top-16 right-4 z-20 max-h-[calc(100vh-5rem)] w-72 overflow-y-auto rounded-2xl border border-slate-700/60 bg-slate-900/82 p-4 backdrop-blur-xl shadow-2xl transition-all duration-200 md:top-4 md:max-h-[calc(100vh-2rem)] hidden md:block">
+      <!-- Section: Sliders -->
+      <div class="space-y-4">
+        <div>
+          <div class="mb-1.5 flex items-center justify-between text-xs">
+            <label for="explode-slider" class="font-medium text-slate-200">Exploded View</label>
+            <span id="explode-val" class="mono text-[11px] text-sky-400">0%</span>
+          </div>
+          <input id="explode-slider" type="range" min="0" max="100" value="0" class="cad-slider" />
+        </div>
+
+        <div>
+          <div class="mb-1.5 flex items-center justify-between text-xs">
+            <label for="door-slider" class="font-medium text-slate-200">Open Hatch / Door</label>
+            <span id="door-val" class="mono text-[11px] text-amber-400">0°</span>
+          </div>
+          <input id="door-slider" type="range" min="0" max="115" value="0" class="cad-slider" />
+        </div>
+
+        <div>
+          <div class="mb-1.5 flex items-center justify-between text-xs">
+            <label for="opacity-slider" class="font-medium text-slate-200">Tube Transparency</label>
+            <span id="opacity-val" class="mono text-[11px] text-slate-300">100%</span>
+          </div>
+          <input id="opacity-slider" type="range" min="15" max="100" value="100" class="cad-slider" />
+          <div class="mt-2 flex gap-1.5">
+            <button data-opacity="100" class="opacity-preset flex-1 rounded-lg border border-slate-700 bg-slate-800/80 py-1 text-[11px] font-medium text-slate-300 hover:bg-slate-700 transition">Solid</button>
+            <button data-opacity="32" class="opacity-preset flex-1 rounded-lg border border-slate-700 bg-slate-800/80 py-1 text-[11px] font-medium text-sky-300 hover:bg-slate-700 transition">X-Ray</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="my-4 h-px bg-slate-800"></div>
+
+      <!-- Section: Visibility checkboxes -->
+      <div>
+        <div class="mb-2 flex items-center justify-between">
+          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Parts (Visibility)</h2>
+          <button id="reset-vis-btn" class="text-[10px] text-sky-400 hover:underline">Show all</button>
+        </div>
+        <div class="space-y-1.5 text-xs">
+          <label class="flex cursor-pointer items-center justify-between rounded-lg border border-transparent px-2 py-1.5 hover:border-slate-700/60 hover:bg-slate-800/50 transition">
+            <span class="flex items-center gap-2">
+              <span class="h-3 w-3 rounded-sm bg-[#64748b] ring-1 ring-white/20"></span>
+              <span class="text-slate-200">Lower Tube</span>
+            </span>
+            <input type="checkbox" data-part="lower_tube" checked class="part-toggle h-3.5 w-3.5 accent-sky-400 rounded" />
+          </label>
+          <label class="flex cursor-pointer items-center justify-between rounded-lg border border-transparent px-2 py-1.5 hover:border-slate-700/60 hover:bg-slate-800/50 transition">
+            <span class="flex items-center gap-2">
+              <span class="h-3 w-3 rounded-sm bg-[#38bdf8] ring-1 ring-white/20"></span>
+              <span class="text-slate-200">Upper Tube</span>
+            </span>
+            <input type="checkbox" data-part="upper_tube" checked class="part-toggle h-3.5 w-3.5 accent-sky-400 rounded" />
+          </label>
+          <label class="flex cursor-pointer items-center justify-between rounded-lg border border-transparent px-2 py-1.5 hover:border-slate-700/60 hover:bg-slate-800/50 transition">
+            <span class="flex items-center gap-2">
+              <span class="h-3 w-3 rounded-sm bg-[#f59e0b] ring-1 ring-white/20"></span>
+              <span class="text-slate-200">Door</span>
+            </span>
+            <input type="checkbox" data-part="door" checked class="part-toggle h-3.5 w-3.5 accent-sky-400 rounded" />
+          </label>
+          <label class="flex cursor-pointer items-center justify-between rounded-lg border border-transparent px-2 py-1.5 hover:border-slate-700/60 hover:bg-slate-800/50 transition">
+            <span class="flex items-center gap-2">
+              <span class="h-3 w-3 rounded-sm bg-[#10b981] ring-1 ring-white/20"></span>
+              <span class="text-slate-200">Sled</span>
+            </span>
+            <input type="checkbox" data-part="sled" checked class="part-toggle h-3.5 w-3.5 accent-sky-400 rounded" />
+          </label>
+          <label class="flex cursor-pointer items-center justify-between rounded-lg border border-transparent px-2 py-1.5 hover:border-slate-700/60 hover:bg-slate-800/50 transition">
+            <span class="flex items-center gap-2">
+              <span class="h-3 w-3 rounded-sm bg-[#f43f5e] ring-1 ring-white/20"></span>
+              <span class="text-slate-200">Astronaut</span>
+            </span>
+            <input type="checkbox" data-part="astronaut" checked class="part-toggle h-3.5 w-3.5 accent-sky-400 rounded" />
+          </label>
+        </div>
+      </div>
+
+      <div class="my-4 h-px bg-slate-800"></div>
+
+      <!-- Section: Camera presets -->
+      <div>
+        <div class="mb-2 flex items-center justify-between">
+          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Camera</h2>
+          <button id="reset-view-btn" class="text-[10px] text-sky-400 hover:underline">Reset View</button>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-cam="iso" class="cam-btn rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:border-sky-500/60 hover:bg-slate-700/80 transition">Isometric</button>
+          <button data-cam="front" class="cam-btn rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:border-sky-500/60 hover:bg-slate-700/80 transition">Front</button>
+          <button data-cam="side" class="cam-btn rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:border-sky-500/60 hover:bg-slate-700/80 transition">Side</button>
+          <button data-cam="top" class="cam-btn rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:border-sky-500/60 hover:bg-slate-700/80 transition">Top</button>
+          <button data-cam="bottom" class="cam-btn col-span-2 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:border-sky-500/60 hover:bg-slate-700/80 transition">Bottom</button>
+        </div>
+      </div>
+
+      <!-- Quick technical note -->
+      <div class="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/5 p-2.5 text-[10.5px] leading-relaxed text-amber-200/85">
+        <strong class="font-semibold text-amber-300">Geometry note:</strong> the astronaut head sphere (Ø18 at Z=32) overlaps the top of the body cylinder (Z=26) by 3&nbsp;mm (32−9=23). Enable <em>X-Ray</em> to inspect the internal sled and astronaut.
+      </div>
+    </aside>
+  </div>
+
+  <!-- Three.js & OrbitControls via ES Modules -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // -------------------------------------------------------------------------
+    // Exact CanSat dimensions (mm) from build123d script
+    // Mapping: build123d (X, Y, Z-up) -> Three.js (X, Y=Z, Z=-Y)
+    // So the front hatch at build123d Y = -38 sits at Three.js Z = +38 (facing camera)
+    // -------------------------------------------------------------------------
+    const OD = 76.0, WALL = 2.0, ID = OD - 2 * WALL; // 72.0
+    const R_OUT = OD / 2;   // 38
+    const R_IN = ID / 2;    // 36
+    const LOWER_H = 112.0;
+    const UPPER_H = 84.0;
+    const SPIGOT = 8.0;
+
+    // -------------------------------------------------------------------------
+    // Scene, Camera, Renderer
+    // -------------------------------------------------------------------------
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(
+      40,
+      container.clientWidth / container.clientHeight,
+      1,
+      2000
+    );
+    camera.position.set(175, 195, 225);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 98, 0);
+    controls.minDistance = 40;
+    controls.maxDistance = 800;
+    controls.update();
+
+    // -------------------------------------------------------------------------
+    // Lighting & Studio Grid
+    // -------------------------------------------------------------------------
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.05);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
+    keyLight.position.set(140, 260, 180);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 50;
+    keyLight.shadow.camera.far = 650;
+    const d = 180;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.75);
+    rimLight.position.set(-160, 120, -140);
+    scene.add(rimLight);
+
+    const bottomFill = new THREE.DirectionalLight(0x94a3b8, 0.45);
+    bottomFill.position.set(0, -150, 80);
+    scene.add(bottomFill);
+
+    // Subtle technical grid floor at Y=0
+    const gridHelper = new THREE.GridHelper(400, 40, 0x334155, 0x1e293b);
+    gridHelper.position.y = -0.2;
+    scene.add(gridHelper);
+
+    const shadowPlane = new THREE.Mesh(
+      new THREE.CircleGeometry(200, 64),
+      new THREE.ShadowMaterial({ opacity: 0.35 })
+    );
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = -0.1;
+    shadowPlane.receiveShadow = true;
+    scene.add(shadowPlane);
+
+    // Compact axes helper at origin
+    const axes = new THREE.AxesHelper(55);
+    scene.add(axes);
+
+    // -------------------------------------------------------------------------
+    // Materials (matte anodized aluminum / technical polymers)
+    // -------------------------------------------------------------------------
+    const tubeMaterials = [];
+
+    function makeTubeMaterial(color, roughness = 0.48, metalness = 0.35) {
+      const m = new THREE.MeshStandardMaterial({
+        color,
+        roughness,
+        metalness,
+        transparent: true,
+        opacity: 1.0,
+        side: THREE.DoubleSide
+      });
+      tubeMaterials.push(m);
+      return m;
+    }
+
+    const matLower = makeTubeMaterial(0x64748b, 0.5, 0.42);
+    const matUpper = makeTubeMaterial(0x38bdf8, 0.42, 0.32);
+    const matSpigot = makeTubeMaterial(0x0284c7, 0.45, 0.38);
+    const matDoor = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      roughness: 0.38,
+      metalness: 0.25,
+      side: THREE.DoubleSide
+    });
+    const matSled = new THREE.MeshStandardMaterial({
+      color: 0x10b981,
+      roughness: 0.52,
+      metalness: 0.18,
+      side: THREE.DoubleSide
+    });
+    const matSledAccent = new THREE.MeshStandardMaterial({
+      color: 0x059669,
+      roughness: 0.35,
+      metalness: 0.55
+    });
+    const matAstro = new THREE.MeshStandardMaterial({
+      color: 0xf43f5e,
+      roughness: 0.32,
+      metalness: 0.12
+    });
+    const matCutoutMarker = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      roughness: 0.9,
+      metalness: 0.1
+    });
+
+    // Helper: create a ring/disk ExtrudeGeometry lying horizontally (build123d Z-up)
+    // After rotating -PI/2 around X, shape (x, y) lies on XZ and extrudes along +Y (build123d +Z)
+    function createRingMesh(rOuter, rInner, height, material, holes = [], segments = 72) {
+      const shape = new THREE.Shape();
+      shape.absarc(0, 0, rOuter, 0, Math.PI * 2, false);
+      if (rInner > 0) {
+        const inner = new THREE.Path();
+        inner.absarc(0, 0, rInner, 0, Math.PI * 2, true);
+        shape.holes.push(inner);
+      }
+      for (const h of holes) {
+        const hp = new THREE.Path();
+        hp.absarc(h.x, h.y, h.r, 0, Math.PI * 2, true);
+        shape.holes.push(hp);
+      }
+      const geom = new THREE.ExtrudeGeometry(shape, {
+        depth: height,
+        bevelEnabled: false,
+        curveSegments: segments
+      });
+      geom.rotateX(-Math.PI / 2);
+      const mesh = new THREE.Mesh(geom, material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return mesh;
+    }
+
+    // Helper: curved cylindrical shell segment between thetaStart and thetaEnd
+    // Angle 0 in XZ is +X; build123d front (-Y) maps to Three.js +Z (angle = PI/2)
+    function createArcShell(rOuter, rInner, height, halfAngle, centerAngle, material, segments = 48) {
+      const shape = new THREE.Shape();
+      const a0 = centerAngle - halfAngle;
+      const a1 = centerAngle + halfAngle;
+      shape.absarc(0, 0, rOuter, a0, a1, false);
+      shape.absarc(0, 0, rInner, a1, a0, true);
+      shape.closePath();
+
+      const geom = new THREE.ExtrudeGeometry(shape, {
+        depth: height,
+        bevelEnabled: false,
+        curveSegments: segments
+      });
+      // Rotate so shape X->X, shape Y->-Z, extrusion depth -> +Y
+      geom.rotateX(-Math.PI / 2);
+      const mesh = new THREE.Mesh(geom, material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return mesh;
+    }
+
+    // Helper: build123d point (x, y, z) -> Three.js (x, z, -y)
+    function cadPos(x, y, z) {
+      return new THREE.Vector3(x, z, -y);
+    }
+
+    // Helper: dark visual bore/cutout marker on cylindrical surface
+    function addRadialMarker(parent, radius, yHeight, angleDeg, holeDiam, depth = 3.2) {
+      const rad = THREE.MathUtils.degToRad(angleDeg);
+      const geom = new THREE.CylinderGeometry(holeDiam / 2, holeDiam / 2, depth, 20);
+      const mesh = new THREE.Mesh(geom, matCutoutMarker);
+      // build123d Rot(0,0,angle) * Pos(OD/2,0,z)
+      const bx = Math.cos(rad) * radius;
+      const by = Math.sin(rad) * radius;
+      mesh.position.copy(cadPos(bx, by, yHeight));
+      // Orient cylinder axis radially outward
+      const normal = new THREE.Vector3(bx, 0, -by).normalize();
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
+      parent.add(mesh);
+    }
+
+    // -------------------------------------------------------------------------
+    // PART 1: lower_tube (Z = 0 to 112)
+    // -------------------------------------------------------------------------
+    const lowerGroup = new THREE.Group();
+    lowerGroup.name = 'lower_tube';
+    scene.add(lowerGroup);
+
+    // Bottom floor Ø76 outer, Ø14 center camera window, thickness 3mm (Z=0 to 3)
+    lowerGroup.add(createRingMesh(R_OUT, 7.0, 3.0, matLower));
+
+    // Main hollow cylinder Ø76/Ø72 from Z=3 to 112 (height 109)
+    const lowerWall = createRingMesh(R_OUT, R_IN, LOWER_H - 3.0, matLower);
+    lowerWall.position.y = 3.0;
+    lowerGroup.add(lowerWall);
+
+    // Side switch cutout visual indicators (dark recessed bezels for exact CAD readability)
+    const switchSpecs = [
+      // Main power switch at X=+38, Y=0, Z=60 (10x13x9mm)
+      { x: R_OUT - 1.0, y: 0, z: 60, sx: 4.5, sy: 9, sz: 13 },
+      // Telemetry switch at X=-38, Y=0, Z=60 (10x13x9mm)
+      { x: -R_OUT + 1.0, y: 0, z: 60, sx: 4.5, sy: 9, sz: 13 },
+      // Release microswitch at X=0, Y=+38, Z=25 (8x10x6mm)
+      { x: 0, y: R_OUT - 1.0, z: 25, sx: 8, sy: 6, sz: 4.5 }
+    ];
+    for (const s of switchSpecs) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(s.sx, s.sy, s.sz),
+        matCutoutMarker
+      );
+      m.position.copy(cadPos(s.x, s.y, s.z));
+      lowerGroup.add(m);
+    }
+
+    // 3 radial screw clearance holes (Ø3.4) at Z=108, angles 60°, 180°, 300°
+    [60, 180, 300].forEach(ang => addRadialMarker(lowerGroup, R_OUT - 0.8, LOWER_H - SPIGOT / 2, ang, 3.4, 3.4));
+
+    // Subtle rim ring at top of lower tube for edge crispness
+    const lowerRim = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.CylinderGeometry(R_OUT, R_OUT, 0.01, 64, 1, true)),
+      new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.5 })
+    );
+    lowerRim.position.y = LOWER_H;
+    lowerGroup.add(lowerRim);
+
+    // -------------------------------------------------------------------------
+    // PART 2: upper_tube (mounted at Z = 112 in assembled view)
+    // -------------------------------------------------------------------------
+    const upperGroup = new THREE.Group();
+    upperGroup.name = 'upper_tube';
+    upperGroup.position.y = LOWER_H;
+    scene.add(upperGroup);
+
+    // Outer shell Ø76/Ø72 with astronaut exit cutout at front (Y = -38 => Three.js Z = +38, width 46mm, Z=4 to 54)
+    const exitHalfAngle = Math.asin(Math.min(1, 23.0 / R_OUT));
+    // Note: in ExtrudeGeometry rotated -PI/2 around X, shape angle -PI/2 maps to Three.js +Z (front)
+    const frontShapeAngle = -Math.PI / 2;
+
+    // 1) Ring from Z=0 to 4 (full circle)
+    upperGroup.add(createRingMesh(R_OUT, R_IN, 4.0, matUpper));
+
+    // 2) Open arc wall from Z=4 to 54 (height 50), skipping the front 46mm opening
+    const midWall = createArcShell(
+      R_OUT,
+      R_IN,
+      50.0,
+      Math.PI - exitHalfAngle,
+      frontShapeAngle + Math.PI,
+      matUpper,
+      64
+    );
+    midWall.position.y = 4.0;
+    upperGroup.add(midWall);
+
+    // 3) Top full ring from Z=54 to 84 (height 30)
+    const topWall = createRingMesh(R_OUT, R_IN, UPPER_H - 54.0, matUpper);
+    topWall.position.y = 54.0;
+    upperGroup.add(topWall);
+
+    // 4) Spigot collar extending downward Z=-8 to 0 (OD=71.6 => R=35.8, ID=66.0 => R=33.0)
+    const spigot = createRingMesh(35.8, 33.0, SPIGOT, matSpigot);
+    spigot.position.y = -SPIGOT;
+    upperGroup.add(spigot);
+
+    // 5) Astronaut bay floor: solid disk Ø72, thickness 3mm at Z=0 to 3
+    upperGroup.add(createRingMesh(R_IN, 0, 3.0, matUpper));
+
+    // 6) Parachute bulkhead: solid disk Ø72, thickness 4mm at Z=55 to 59, with 2 bridle holes Ø5 at (±10, 0)
+    const bulkhead = createRingMesh(
+      R_IN,
+      0,
+      4.0,
+      matUpper,
+      [
+        { x: -10, y: 0, r: 2.5 },
+        { x: 10, y: 0, r: 2.5 }
+      ]
+    );
+    bulkhead.position.y = 55.0;
+    upperGroup.add(bulkhead);
+
+    // 7) 3 radial M3 pilot holes (Ø2.6) in spigot at Z=-4, angles 60°, 180°, 300°
+    [60, 180, 300].forEach(ang => addRadialMarker(upperGroup, 35.8 - 0.8, -SPIGOT / 2, ang, 2.6, 3.2));
+
+    // -------------------------------------------------------------------------
+    // PART 3: door (curved hatch hinged at bottom lip of astronaut exit)
+    // Height 49.4mm, chord width 45.2mm at front (Z=+38 in Three.js)
+    // -------------------------------------------------------------------------
+    const doorPivot = new THREE.Group();
+    doorPivot.name = 'door';
+    // Hinge axis placed along bottom outer lip of the exit at Y = LOWER_H + 4.3, Z = +R_OUT
+    const doorBaseY = LOWER_H + 4.3;
+    doorPivot.position.set(0, doorBaseY, R_OUT);
+    scene.add(doorPivot);
+
+    const doorContent = new THREE.Group();
+    // Shift back to tube center relative to hinge
+    doorContent.position.set(0, 0, -R_OUT);
+    doorPivot.add(doorContent);
+
+    const doorHalfAngle = Math.asin(Math.min(1, 22.6 / R_OUT));
+    const doorShell = createArcShell(R_OUT, R_IN, 49.4, doorHalfAngle, frontShapeAngle, matDoor, 36);
+    doorContent.add(doorShell);
+
+    // Inner upper tab at build123d Y=-33 (Three.js Z=+33), Z=46 relative (to door bottom), 8x6.4x4mm with Ø3.2 vertical hole
+    const tabShape = new THREE.Shape();
+    const tw = 8.0, td = 6.4;
+    tabShape.moveTo(-tw / 2, -td / 2);
+    tabShape.lineTo(tw / 2, -td / 2);
+    tabShape.lineTo(tw / 2, td / 2);
+    tabShape.lineTo(-tw / 2, td / 2);
+    tabShape.closePath();
+    const tabHole = new THREE.Path();
+    tabHole.absarc(0, 1.0, 1.6, 0, Math.PI * 2, true);
+    tabShape.holes.push(tabHole);
+    const tabGeom = new THREE.ExtrudeGeometry(tabShape, { depth: 4.0, bevelEnabled: false });
+    tabGeom.rotateX(-Math.PI / 2);
+    const tabMesh = new THREE.Mesh(tabGeom, matDoor);
+    tabMesh.position.set(0, 44.0, R_IN - 3.0);
+    tabMesh.castShadow = true;
+    doorContent.add(tabMesh);
+
+    // -------------------------------------------------------------------------
+    // PART 4: sled (internal electronics sled inside lower_tube from Z=3 to 101)
+    // -------------------------------------------------------------------------
+    const sledGroup = new THREE.Group();
+    sledGroup.name = 'sled';
+    sledGroup.position.y = 3.0; // sits on top of lower_tube floor
+    scene.add(sledGroup);
+
+    const sledR = (ID - 0.6) / 2; // 35.7
+
+    // Base disk Ø71.4, thick 3mm, center hole Ø14, 4 camera holes Ø2.1 at (±10.5, ±6.25)
+    const camHoles = [
+      { x: -10.5, y: -6.25, r: 1.05 },
+      { x: 10.5, y: -6.25, r: 1.05 },
+      { x: -10.5, y: 6.25, r: 1.05 },
+      { x: 10.5, y: 6.25, r: 1.05 }
+    ];
+    sledGroup.add(createRingMesh(sledR, 7.0, 3.0, matSled, camHoles));
+
+    // Vertical mounting plate: width 42 (X), thick 3 (Y centered at Y=10 -> Three.js Z=-10), height 92 (Z=3 to 95)
+    const plateMesh = new THREE.Mesh(new THREE.BoxGeometry(42, 92, 3), matSled);
+    plateMesh.position.copy(cadPos(0, 10, 3 + 46));
+    plateMesh.castShadow = true;
+    plateMesh.receiveShadow = true;
+    sledGroup.add(plateMesh);
+
+    // 4 Pi Zero 2 W standoffs (Ø5.6, length 4mm protruding toward -Y => Three.js +Z at X=±11.5, Z=20 and 78)
+    for (const x of [-11.5, 11.5]) {
+      for (const z of [20, 78]) {
+        const standoff = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 4.0, 20), matSledAccent);
+        standoff.rotation.x = Math.PI / 2;
+        standoff.position.copy(cadPos(x, 6.5, z));
+        standoff.castShadow = true;
+        sledGroup.add(standoff);
+
+        // M2.5 pilot bore visual
+        const hole = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 4.2, 16), matCutoutMarker);
+        hole.rotation.x = Math.PI / 2;
+        hole.position.copy(cadPos(x, 6.5, z));
+        sledGroup.add(hole);
+      }
+    }
+
+    // 4 battery strap slots (3x6x8mm) at X=±16, Z=14 and 80
+    for (const x of [-16, 16]) {
+      for (const z of [14, 80]) {
+        const slot = new THREE.Mesh(new THREE.BoxGeometry(3, 8, 3.4), matCutoutMarker);
+        slot.position.copy(cadPos(x, 10, z));
+        sledGroup.add(slot);
+      }
+    }
+
+    // Top ring: Ø71.4 outer, Ø24 inner, thick 3mm at Z=95 to 98
+    const sledTop = createRingMesh(sledR, 12.0, 3.0, matSled);
+    sledTop.position.y = 95.0;
+    sledGroup.add(sledTop);
+
+    // -------------------------------------------------------------------------
+    // PART 5: astronaut (inside upper_tube bay on Z=3 floor => world Z=115)
+    // -------------------------------------------------------------------------
+    const astroGroup = new THREE.Group();
+    astroGroup.name = 'astronaut';
+    astroGroup.position.y = LOWER_H + 3.0;
+    scene.add(astroGroup);
+
+    // Body cylinder Ø24 (R=12), height 26mm (Z=0 to 26 relative)
+    const astroBody = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 26, 36), matAstro);
+    astroBody.position.y = 13.0;
+    astroBody.castShadow = true;
+    astroBody.receiveShadow = true;
+    astroGroup.add(astroBody);
+
+    // Head sphere Ø18 (R=9) centered at Z=32 relative
+    const astroHead = new THREE.Mesh(new THREE.SphereGeometry(9, 36, 24), matAstro);
+    astroHead.position.y = 32.0;
+    astroHead.castShadow = true;
+    astroGroup.add(astroHead);
+
+    // Top loop box 10x4x8mm centered at Z=42 with horizontal hole Ø4
+    const loopShape = new THREE.Shape();
+    loopShape.moveTo(-5, -4);
+    loopShape.lineTo(5, -4);
+    loopShape.lineTo(5, 4);
+    loopShape.lineTo(-5, 4);
+    loopShape.closePath();
+    const loopHole = new THREE.Path();
+    loopHole.absarc(0, 1.0, 2.0, 0, Math.PI * 2, true);
+    loopShape.holes.push(loopHole);
+    const loopGeom = new THREE.ExtrudeGeometry(loopShape, { depth: 4, bevelEnabled: false });
+    loopGeom.translate(0, 0, -2);
+    const astroLoop = new THREE.Mesh(loopGeom, matAstro);
+    astroLoop.position.y = 42.0;
+    astroLoop.castShadow = true;
+    astroGroup.add(astroLoop);
+
+    // -------------------------------------------------------------------------
+    // UI Controls & Interactivity
+    // -------------------------------------------------------------------------
+    const partMap = {
+      lower_tube: lowerGroup,
+      upper_tube: upperGroup,
+      door: doorPivot,
+      sled: sledGroup,
+      astronaut: astroGroup
+    };
+
+    const explodeSlider = document.getElementById('explode-slider');
+    const explodeVal = document.getElementById('explode-val');
+    explodeSlider.addEventListener('input', () => {
+      const t = parseFloat(explodeSlider.value) / 100;
+      explodeVal.textContent = `${explodeSlider.value}%`;
+
+      lowerGroup.position.y = 0;
+      sledGroup.position.y = 3.0 + t * 55;
+      upperGroup.position.y = LOWER_H + t * 88;
+      astroGroup.position.y = LOWER_H + 3.0 + t * 145;
+      doorPivot.position.set(0, doorBaseY + t * 88, R_OUT + t * 42);
+    });
+
+    const doorSlider = document.getElementById('door-slider');
+    const doorVal = document.getElementById('door-val');
+    doorSlider.addEventListener('input', () => {
+      const deg = parseFloat(doorSlider.value);
+      doorVal.textContent = `${deg}°`;
+      // Rotate outward around X-axis at bottom hinge
+      doorPivot.rotation.x = THREE.MathUtils.degToRad(deg);
+    });
+
+    const opacitySlider = document.getElementById('opacity-slider');
+    const opacityVal = document.getElementById('opacity-val');
+    function setTubeOpacity(val) {
+      opacitySlider.value = val;
+      opacityVal.textContent = `${val}%`;
+      const op = val / 100;
+      for (const m of tubeMaterials) {
+        m.opacity = op;
+        m.depthWrite = op > 0.65;
+      }
+    }
+    opacitySlider.addEventListener('input', () => setTubeOpacity(parseFloat(opacitySlider.value)));
+    document.querySelectorAll('.opacity-preset').forEach(btn => {
+      btn.addEventListener('click', () => setTubeOpacity(parseFloat(btn.dataset.opacity)));
+    });
+
+    document.querySelectorAll('.part-toggle').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const part = partMap[cb.dataset.part];
+        if (part) part.visible = cb.checked;
+      });
+    });
+
+    document.getElementById('reset-vis-btn').addEventListener('click', () => {
+      document.querySelectorAll('.part-toggle').forEach(cb => {
+        cb.checked = true;
+        if (partMap[cb.dataset.part]) partMap[cb.dataset.part].visible = true;
+      });
+    });
+
+    // Camera smooth presets
+    let camAnim = null;
+    const camPresets = {
+      iso:    { pos: [175, 195, 225], target: [0, 98, 0] },
+      front:  { pos: [0, 128, 250],   target: [0, 118, 0] },
+      side:   { pos: [250, 115, 0],   target: [0, 98, 0] },
+      top:    { pos: [0, 360, 0.1],   target: [0, 98, 0] },
+      bottom: { pos: [0, -180, 0.1],  target: [0, 98, 0] }
+    };
+    function moveCamera(presetName) {
+      const p = camPresets[presetName];
+      if (!p) return;
+      camAnim = {
+        startPos: camera.position.clone(),
+        endPos: new THREE.Vector3(...p.pos),
+        startTgt: controls.target.clone(),
+        endTgt: new THREE.Vector3(...p.target),
+        t: 0
+      };
+    }
+    document.querySelectorAll('.cam-btn').forEach(btn => {
+      btn.addEventListener('click', () => moveCamera(btn.dataset.cam));
+    });
+    document.getElementById('reset-view-btn').addEventListener('click', () => moveCamera('iso'));
+
+    // Mobile drawer toggle
+    const toggleBtn = document.getElementById('toggle-panel-btn');
+    const panel = document.getElementById('control-panel');
+    toggleBtn.addEventListener('click', () => {
+      panel.classList.toggle('hidden');
+    });
+
+    // -------------------------------------------------------------------------
+    // Resize & Render Loop
+    // -------------------------------------------------------------------------
+    function handleResize() {
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener('resize', handleResize);
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (camAnim) {
+        camAnim.t += 0.055;
+        const k = 1 - Math.pow(1 - Math.min(camAnim.t, 1), 3);
+        camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, k);
+        controls.target.lerpVectors(camAnim.startTgt, camAnim.endTgt, k);
+        if (camAnim.t >= 1) camAnim = null;
+      }
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('load', animate);
+    animate();
+  </script>
+</body>
+</html>
