@@ -4,7 +4,7 @@
 
 Status: Currently I have only tested the software in simulation. CAD solids are valid.
 
-**[Launch the interactive 3D CanSat viewer](https://antoine2718.github.io/CanSat/)**
+**[Launch the interactive 3D CanSat viewer](https://antoine2718.github.io/cansat-aero-ukf/)**
 
 ## 1. Model and estimator
 `dv/dt = g - k |v - w| (v - w)`, with `k = \rho Cd S / (2 m)`
